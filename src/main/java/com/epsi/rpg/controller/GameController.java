@@ -7,11 +7,6 @@ import org.springframework.http.ResponseEntity;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * GameController v5.3 - Version Monolithique EPSI
- * Gère Solo, Coop, PvP, Inventaire, Logs.
- * Nouveauté : XP Exponentielle et gestion de l'XP comme ressource d'achat.
- */
 @RestController
 @RequestMapping("/api/v1")
 @CrossOrigin(origins = "*")
@@ -82,7 +77,12 @@ public class GameController {
         String id = body.get("playerId");
         String name = body.get("name");
         String type = body.get("class");
-        db.update("UPDATE players SET name = ?, class = ? WHERE id = ?", name, type, id);
+        String mode = body.get("mode");
+        if (mode != null && !mode.isBlank()) {
+            db.update("UPDATE players SET name = ?, class = ?, mode = ? WHERE id = ?", name, type, mode, id);
+        } else {
+            db.update("UPDATE players SET name = ?, class = ? WHERE id = ?", name, type, id);
+        }
         saveLog("Le héros " + name + " a commencé sa quête.");
         return internalGetState(id);
     }
@@ -137,7 +137,7 @@ public class GameController {
         int currentXp = ((Number)p.get("xp")).intValue();
         int currentAuto = ((Number)p.get("auto_lvl")).intValue();
 
-        int cost = (int) (100 * Math.pow(1.3, currentAuto)); // Coût exponentiel de l'auto-attaque
+        int cost = (int) Math.round(100 * Math.pow(1.3, currentAuto)); // Coût exponentiel de l'auto-attaque
         if (currentXp >= cost) {
             db.update("UPDATE players SET xp = xp - ?, auto_lvl = auto_lvl + 1 WHERE id = ?", cost, pid);
             saveLog("Auto-attaque améliorée au niveau " + (currentAuto + 1));
@@ -246,7 +246,7 @@ public class GameController {
         Map<String, Object> res = new HashMap<>();
         Map<String, Object> pData = new HashMap<>();
         pData.put("name", p.get("name")); pData.put("hp", p.get("hp")); pData.put("maxHp", p.get("max_hp"));
-        pData.put("level", p.get("level")); pData.put("xp", p.get("xp"));
+        pData.put("level", p.get("level")); pData.put("xp", p.get("xp")); pData.put("class", p.get("class"));
         pData.put("nextLevelXp", nextLevelXp); // Envoyé au front pour la barre
         pData.put("autoAttackLevel", p.get("auto_lvl")); pData.put("mode", mode);
 
@@ -268,7 +268,10 @@ public class GameController {
     @PostMapping("/hero/reset")
     public void reset() {
         isInit = false;
-        db.execute("DROP TABLE IF EXISTS players; DROP TABLE IF EXISTS world_boss; DROP TABLE IF EXISTS solo_enemies; DROP TABLE IF EXISTS game_logs;");
+        db.execute("DROP TABLE IF EXISTS players");
+        db.execute("DROP TABLE IF EXISTS world_boss");
+        db.execute("DROP TABLE IF EXISTS solo_enemies");
+        db.execute("DROP TABLE IF EXISTS game_logs");
         checkDb();
     }
 }

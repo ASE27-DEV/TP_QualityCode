@@ -1,6 +1,6 @@
 # RPG Vulnérable
 
-Ce projet est une application de jeu de rôle (RPG) simplifiée, conçue à des fins pédagogiques pour illustrer des concepts de sécurité et de performance dans le développement d'applications web.
+Ce projet est une application de jeu de rôle (RPG) simplifiée, conçue pour illustrer des concepts de sécurité et de performance dans le développement d'applications web.
 
 ## Description
 
@@ -25,13 +25,6 @@ L'application permet aux joueurs de combattre des monstres, de gagner de l'expé
 
 ## Objectifs Pédagogiques
 
-Ce projet contient volontairement des vulnérabilités et des problèmes de conception. Votre mission, si vous l'acceptez, est d'analyser le code source, d'identifier ces faiblesses et de proposer des améliorations.
-
-**Pistes de réflexion :**
-
-*   Analysez la manière dont les données sont stockées et manipulées.
-*   Examinez les interactions avec la base de données.
-*   Observez la gestion des requêtes HTTP et des entrées utilisateur.
-*   Réfléchissez à la structure du code et à sa maintenabilité.
+Ce projet contient volontairement des vulnérabilités et des problèmes de conception. Votre mission est d'analyser le code source, d'identifier ces faiblesses et de proposer des améliorations.
 
 Bonne chasse aux bugs !
