@@ -54,7 +54,7 @@ public class GameController {
                     "ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
 
             isInit = true;
-            saveLog("Système RPG v5.3 initialisé (XP Exponentielle activée).");
+            saveLog("Système RPG initialisé (XP Exponentielle activée).");
         }
     }
 
