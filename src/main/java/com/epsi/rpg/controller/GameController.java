@@ -90,11 +90,12 @@ public class GameController {
     @GetMapping("/logs")
     public List<Map<String, Object>> getLogs() {
         checkDb();
-        List<Map<String, Object>> rows = db.queryForList("SELECT msg, ts FROM game_logs ORDER BY ts DESC LIMIT 30");
+        List<Map<String, Object>> rows = db.queryForList("SELECT msg, ts FROM game_logs ORDER BY ts");
         List<Map<String, Object>> res = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             Map<String, Object> m = new HashMap<>();
-            m.put("msg", r.get("MSG")); m.put("ts", r.get("TS"));
+            m.put("msg", r.get("MSG"));
+            m.put("ts", r.get("TS"));
             res.add(m);
         }
         return res;
@@ -115,9 +116,10 @@ public class GameController {
         checkDb();
         String pid = body.get("playerId");
         Map<String, Object> p = db.queryForMap("SELECT auto_lvl, mode FROM players WHERE id = ?", pid);
-        int autoLvl = ((Number)p.get("auto_lvl")).intValue();
-        if (autoLvl <= 0) return internalGetState(pid);
-        return processCombat(pid, (String)p.get("mode"), null, autoLvl * 5, false);
+        int autoLvl = ((Number) p.get("auto_lvl")).intValue();
+        if (autoLvl <= 0)
+            return internalGetState(pid);
+        return processCombat(pid, (String) p.get("mode"), null, autoLvl * 5, false);
     }
 
     @PostMapping("/hero/heal")
@@ -125,7 +127,7 @@ public class GameController {
         checkDb();
         String pid = body.get("playerId");
         db.update("UPDATE players SET hp = max_hp WHERE id = ?", pid);
-        saveLog("Système restauré pour " + pid.substring(0,5));
+        saveLog("Système restauré pour " + pid.substring(0, 5));
         return internalGetState(pid);
     }
 
@@ -134,8 +136,8 @@ public class GameController {
         checkDb();
         String pid = body.get("playerId");
         Map<String, Object> p = db.queryForMap("SELECT xp, auto_lvl FROM players WHERE id = ?", pid);
-        int currentXp = ((Number)p.get("xp")).intValue();
-        int currentAuto = ((Number)p.get("auto_lvl")).intValue();
+        int currentXp = ((Number) p.get("xp")).intValue();
+        int currentAuto = ((Number) p.get("auto_lvl")).intValue();
 
         int cost = (int) Math.round(100 * Math.pow(1.3, currentAuto)); // Coût exponentiel de l'auto-attaque
         if (currentXp >= cost) {
@@ -149,15 +151,17 @@ public class GameController {
     @PostMapping("/hero/use-item")
     public Map<String, Object> useItem(@RequestBody Map<String, Object> body) {
         checkDb();
-        String pid = (String)body.get("playerId");
-        int idx = (int)body.get("itemIndex");
+        String pid = (String) body.get("playerId");
+        int idx = (int) body.get("itemIndex");
         Map<String, Object> p = db.queryForMap("SELECT inv FROM players WHERE id = ?", pid);
-        List<String> inv = new ArrayList<>(Arrays.asList(((String)p.get("inv")).split(",")));
+        List<String> inv = new ArrayList<>(Arrays.asList(((String) p.get("inv")).split(",")));
 
         if (idx < inv.size()) {
             String item = inv.get(idx);
-            if (item.contains("🧪")) db.update("UPDATE players SET hp = max_hp WHERE id = ?", pid);
-            if (item.contains("🛡️")) db.update("UPDATE players SET max_hp = max_hp + 50, hp = hp + 50 WHERE id = ?", pid);
+            if (item.contains("🧪"))
+                db.update("UPDATE players SET hp = max_hp WHERE id = ?", pid);
+            if (item.contains("🛡️"))
+                db.update("UPDATE players SET max_hp = max_hp + 50, hp = hp + 50 WHERE id = ?", pid);
             inv.remove(idx);
             db.update("UPDATE players SET inv = ? WHERE id = ?", String.join(",", inv), pid);
         }
@@ -166,40 +170,40 @@ public class GameController {
 
     private Map<String, Object> processCombat(String pid, String mode, String targetId, int dmg, boolean riposte) {
         Map<String, Object> player = db.queryForMap("SELECT name, hp, level FROM players WHERE id = ?", pid);
-        String pName = (String)player.get("name");
+        String pName = (String) player.get("name");
 
-        if (((Number)player.get("hp")).intValue() <= 0) return internalGetState(pid);
+        if (((Number) player.get("hp")).intValue() <= 0)
+            return internalGetState(pid);
 
         if ("PVP".equals(mode) && targetId != null) {
             db.update("UPDATE players SET hp = hp - ? WHERE id = ?", dmg, targetId);
-            saveLog("[PVP] " + pName + " attaque Player_" + targetId.substring(0,4));
-        }
-        else if ("COOP".equals(mode)) {
+            saveLog("[PVP] " + pName + " attaque Player_" + targetId.substring(0, 4));
+        } else if ("COOP".equals(mode)) {
             Map<String, Object> boss = db.queryForMap("SELECT * FROM world_boss WHERE id = 1");
-            int bhp = ((Number)boss.get("hp")).intValue() - dmg;
+            int bhp = ((Number) boss.get("hp")).intValue() - dmg;
             if (bhp <= 0) {
-                int nLvl = ((Number)boss.get("level")).intValue() + 1;
-                int nHp = (int)(((Number)boss.get("max_hp")).intValue() * 1.25);
+                int nLvl = ((Number) boss.get("level")).intValue() + 1;
+                int nHp = (int) (((Number) boss.get("max_hp")).intValue() * 1.25);
                 db.update("UPDATE world_boss SET hp = ?, max_hp = ?, level = ? WHERE id = 1", nHp, nHp, nLvl);
                 db.update("UPDATE players SET xp = xp + (level * 20) WHERE id = ?", pid);
                 saveLog("Boss mondial terrassé ! Difficulté augmentée.");
             } else {
                 db.update("UPDATE world_boss SET hp = ? WHERE id = 1", bhp);
-                if (riposte) db.update("UPDATE players SET hp = hp - 12 WHERE id = ?", pid);
+                if (riposte)
+                    db.update("UPDATE players SET hp = hp - 12 WHERE id = ?", pid);
             }
-        }
-        else { // SOLO
+        } else { // SOLO
             Map<String, Object> enemy = db.queryForMap("SELECT * FROM solo_enemies WHERE player_id = ?", pid);
-            int ehp = ((Number)enemy.get("hp")).intValue() - dmg;
+            int ehp = ((Number) enemy.get("hp")).intValue() - dmg;
             if (ehp <= 0) {
-                int nLvl = ((Number)enemy.get("level")).intValue() + 1;
+                int nLvl = ((Number) enemy.get("level")).intValue() + 1;
                 // Gain d'XP scale avec le niveau de l'ennemi
                 db.update("UPDATE players SET xp = xp + (30 + level * 5) WHERE id = ?", pid);
                 spawnSoloEnemy(pid, nLvl);
             } else {
                 db.update("UPDATE solo_enemies SET hp = ? WHERE player_id = ?", ehp, pid);
                 if (riposte) {
-                    int rDmg = 5 + (((Number)enemy.get("level")).intValue() / 2);
+                    int rDmg = 5 + (((Number) enemy.get("level")).intValue() / 2);
                     db.update("UPDATE players SET hp = hp - ? WHERE id = ?", rDmg, pid);
                 }
             }
@@ -208,16 +212,21 @@ public class GameController {
     }
 
     private void spawnSoloEnemy(String pid, int level) {
-        String name = (level % 10 == 0) ? "INSTANCE BOSS #" + (level/10) : "Processus Malveillant";
+        String name = (level % 10 == 0) ? "INSTANCE BOSS #" + (level / 10) : "Processus Malveillant";
         String sprite = (level % 10 == 0) ? "👹" : "👾";
         int hp = (int) (60 * Math.pow(1.15, level)); // HP ennemis exponentiels
-        db.update("UPDATE solo_enemies SET name = ?, hp = ?, max_hp = ?, level = ?, sprite = ? WHERE player_id = ?", name, hp, hp, level, sprite, pid);
+        db.update("UPDATE solo_enemies SET name = ?, hp = ?, max_hp = ?, level = ?, sprite = ? WHERE player_id = ?",
+                name, hp, hp, level, sprite, pid);
     }
 
     private void ensurePlayerExists(String id) {
         if (db.queryForList("SELECT id FROM players WHERE id = ?", id).isEmpty()) {
-            db.update("INSERT INTO players (id, name, class, hp, max_hp, level, xp, auto_lvl, mode, inv) VALUES (?, 'Invité', 'Guerrier', 100, 100, 1, 0, 0, 'SOLO', '🧪,🛡️')", id);
-            db.update("INSERT INTO solo_enemies (player_id, name, hp, max_hp, level, sprite) VALUES (?, 'Bug Racine', 80, 80, 1, '👾')", id);
+            db.update(
+                    "INSERT INTO players (id, name, class, hp, max_hp, level, xp, auto_lvl, mode, inv) VALUES (?, 'Invité', 'Guerrier', 100, 100, 1, 0, 0, 'SOLO', '🧪,🛡️')",
+                    id);
+            db.update(
+                    "INSERT INTO solo_enemies (player_id, name, hp, max_hp, level, sprite) VALUES (?, 'Bug Racine', 80, 80, 1, '👾')",
+                    id);
         }
     }
 
@@ -225,45 +234,59 @@ public class GameController {
         Map<String, Object> p = db.queryForMap("SELECT * FROM players WHERE id = ?", pid);
 
         // --- LOGIQUE XP EXPONENTIELLE ---
-        int xp = ((Number)p.get("xp")).intValue();
-        int lvl = ((Number)p.get("level")).intValue();
+        int xp = ((Number) p.get("xp")).intValue();
+        int lvl = ((Number) p.get("level")).intValue();
         int nextLevelXp = (int) (100 * Math.pow(1.4, lvl - 1)); // Seuil exponentiel
 
         if (xp >= nextLevelXp) {
-            db.update("UPDATE players SET level = level + 1, xp = xp - ?, hp = max_hp + 30, max_hp = max_hp + 30 WHERE id = ?", nextLevelXp, pid);
+            db.update(
+                    "UPDATE players SET level = level + 1, xp = xp - ?, hp = max_hp + 30, max_hp = max_hp + 30 WHERE id = ?",
+                    nextLevelXp, pid);
             saveLog("Montée de niveau ! Niveau " + (lvl + 1));
             return internalGetState(pid); // Re-vérifie si plusieurs niveaux sont gagnés
         }
 
-        String mode = (String)p.get("mode");
+        String mode = (String) p.get("mode");
         Map<String, Object> e;
         try {
-            e = mode.equals("COOP") ? db.queryForMap("SELECT * FROM world_boss WHERE id = 1") : db.queryForMap("SELECT * FROM solo_enemies WHERE player_id = ?", pid);
+            e = mode.equals("COOP") ? db.queryForMap("SELECT * FROM world_boss WHERE id = 1")
+                    : db.queryForMap("SELECT * FROM solo_enemies WHERE player_id = ?", pid);
         } catch (Exception ex) {
             e = db.queryForMap("SELECT * FROM world_boss WHERE id = 1");
         }
 
         Map<String, Object> res = new HashMap<>();
         Map<String, Object> pData = new HashMap<>();
-        pData.put("name", p.get("name")); pData.put("hp", p.get("hp")); pData.put("maxHp", p.get("max_hp"));
-        pData.put("level", p.get("level")); pData.put("xp", p.get("xp")); pData.put("class", p.get("class"));
+        pData.put("name", p.get("name"));
+        pData.put("hp", p.get("hp"));
+        pData.put("maxHp", p.get("max_hp"));
+        pData.put("level", p.get("level"));
+        pData.put("xp", p.get("xp"));
+        pData.put("class", p.get("class"));
         pData.put("nextLevelXp", nextLevelXp); // Envoyé au front pour la barre
-        pData.put("autoAttackLevel", p.get("auto_lvl")); pData.put("mode", mode);
+        pData.put("autoAttackLevel", p.get("auto_lvl"));
+        pData.put("mode", mode);
 
-        String rawInv = (String)p.get("inv");
-        List<String> items = Arrays.stream(rawInv.split(",")).filter(s -> !s.trim().isEmpty()).collect(Collectors.toList());
+        String rawInv = (String) p.get("inv");
+        List<String> items = Arrays.stream(rawInv.split(",")).filter(s -> !s.trim().isEmpty())
+                .collect(Collectors.toList());
         pData.put("inventory", items);
 
         Map<String, Object> eData = new HashMap<>();
-        eData.put("name", e.get("name")); eData.put("hp", e.get("hp"));
-        eData.put("maxHp", e.get("max_hp")); eData.put("sprite", e.get("sprite"));
+        eData.put("name", e.get("name"));
+        eData.put("hp", e.get("hp"));
+        eData.put("maxHp", e.get("max_hp"));
+        eData.put("sprite", e.get("sprite"));
         eData.put("level", e.get("level"));
 
-        res.put("player", pData); res.put("enemy", eData);
+        res.put("player", pData);
+        res.put("enemy", eData);
         return res;
     }
 
-    private void saveLog(String m) { db.update("INSERT INTO game_logs (msg) VALUES (?)", m); }
+    private void saveLog(String m) {
+        db.update("INSERT INTO game_logs (msg) VALUES (?)", m);
+    }
 
     @PostMapping("/hero/reset")
     public void reset() {
