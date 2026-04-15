@@ -1,7 +1,6 @@
 package com.epsi.rpg.controller;
 
 import org.springframework.web.bind.annotation.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.ResponseEntity;
 import java.util.*;
@@ -12,10 +11,18 @@ import java.util.stream.Collectors;
 @CrossOrigin(origins = "*")
 public class GameController {
 
-    @Autowired
-    private JdbcTemplate db;
+    private static final String PLAYER_ID_KEY = "playerId";
+    private static final String CLASS_KEY = "class";
+    private static final String AUTO_LEVEL_KEY = "auto_lvl";
+    private static final String LEVEL_KEY = "level";
 
-    private static boolean isInit = false;
+    private final JdbcTemplate db;
+
+    public GameController(JdbcTemplate db) {
+        this.db = db;
+    }
+
+    private boolean isInit = false;
 
     private void checkDb() {
         if (!isInit) {
@@ -74,9 +81,9 @@ public class GameController {
     @PostMapping("/hero/setup")
     public Map<String, Object> setupHero(@RequestBody Map<String, String> body) {
         checkDb();
-        String id = body.get("playerId");
+        String id = body.get(PLAYER_ID_KEY);
         String name = body.get("name");
-        String type = body.get("class");
+        String type = body.get(CLASS_KEY);
         String mode = body.get("mode");
         if (mode != null && !mode.isBlank()) {
             db.update("UPDATE players SET name = ?, class = ?, mode = ? WHERE id = ?", name, type, mode, id);
@@ -104,7 +111,7 @@ public class GameController {
     @PostMapping("/battle/attack")
     public Map<String, Object> attack(@RequestBody Map<String, String> body) {
         checkDb();
-        String pid = body.get("playerId");
+        String pid = body.get(PLAYER_ID_KEY);
         String mode = body.get("mode");
         String targetId = body.get("targetId");
         int damage = 10 + new Random().nextInt(15);
@@ -114,9 +121,9 @@ public class GameController {
     @PostMapping("/battle/auto-tick")
     public Map<String, Object> autoTick(@RequestBody Map<String, String> body) {
         checkDb();
-        String pid = body.get("playerId");
+        String pid = body.get(PLAYER_ID_KEY);
         Map<String, Object> p = db.queryForMap("SELECT auto_lvl, mode FROM players WHERE id = ?", pid);
-        int autoLvl = ((Number) p.get("auto_lvl")).intValue();
+        int autoLvl = ((Number) p.get(AUTO_LEVEL_KEY)).intValue();
         if (autoLvl <= 0)
             return internalGetState(pid);
         return processCombat(pid, (String) p.get("mode"), null, autoLvl * 5, false);
@@ -125,7 +132,7 @@ public class GameController {
     @PostMapping("/hero/heal")
     public Map<String, Object> heal(@RequestBody Map<String, String> body) {
         checkDb();
-        String pid = body.get("playerId");
+        String pid = body.get(PLAYER_ID_KEY);
         db.update("UPDATE players SET hp = max_hp WHERE id = ?", pid);
         saveLog("Système restauré pour " + pid.substring(0, 5));
         return internalGetState(pid);
@@ -134,10 +141,10 @@ public class GameController {
     @PostMapping("/hero/upgrade-auto")
     public ResponseEntity<?> upgradeAuto(@RequestBody Map<String, String> body) {
         checkDb();
-        String pid = body.get("playerId");
+        String pid = body.get(PLAYER_ID_KEY);
         Map<String, Object> p = db.queryForMap("SELECT xp, auto_lvl FROM players WHERE id = ?", pid);
         int currentXp = ((Number) p.get("xp")).intValue();
-        int currentAuto = ((Number) p.get("auto_lvl")).intValue();
+        int currentAuto = ((Number) p.get(AUTO_LEVEL_KEY)).intValue();
 
         int cost = (int) Math.round(100 * Math.pow(1.3, currentAuto)); // Coût exponentiel de l'auto-attaque
         if (currentXp >= cost) {
@@ -151,7 +158,7 @@ public class GameController {
     @PostMapping("/hero/use-item")
     public Map<String, Object> useItem(@RequestBody Map<String, Object> body) {
         checkDb();
-        String pid = (String) body.get("playerId");
+        String pid = (String) body.get(PLAYER_ID_KEY);
         int idx = (int) body.get("itemIndex");
         Map<String, Object> p = db.queryForMap("SELECT inv FROM players WHERE id = ?", pid);
         List<String> inv = new ArrayList<>(Arrays.asList(((String) p.get("inv")).split(",")));
@@ -182,7 +189,7 @@ public class GameController {
             Map<String, Object> boss = db.queryForMap("SELECT * FROM world_boss WHERE id = 1");
             int bhp = ((Number) boss.get("hp")).intValue() - dmg;
             if (bhp <= 0) {
-                int nLvl = ((Number) boss.get("level")).intValue() + 1;
+                int nLvl = ((Number) boss.get(LEVEL_KEY)).intValue() + 1;
                 int nHp = (int) (((Number) boss.get("max_hp")).intValue() * 1.25);
                 db.update("UPDATE world_boss SET hp = ?, max_hp = ?, level = ? WHERE id = 1", nHp, nHp, nLvl);
                 db.update("UPDATE players SET xp = xp + (level * 20) WHERE id = ?", pid);
@@ -196,14 +203,14 @@ public class GameController {
             Map<String, Object> enemy = db.queryForMap("SELECT * FROM solo_enemies WHERE player_id = ?", pid);
             int ehp = ((Number) enemy.get("hp")).intValue() - dmg;
             if (ehp <= 0) {
-                int nLvl = ((Number) enemy.get("level")).intValue() + 1;
+                int nLvl = ((Number) enemy.get(LEVEL_KEY)).intValue() + 1;
                 // Gain d'XP scale avec le niveau de l'ennemi
                 db.update("UPDATE players SET xp = xp + (30 + level * 5) WHERE id = ?", pid);
                 spawnSoloEnemy(pid, nLvl);
             } else {
                 db.update("UPDATE solo_enemies SET hp = ? WHERE player_id = ?", ehp, pid);
                 if (riposte) {
-                    int rDmg = 5 + (((Number) enemy.get("level")).intValue() / 2);
+                    int rDmg = 5 + (((Number) enemy.get(LEVEL_KEY)).intValue() / 2);
                     db.update("UPDATE players SET hp = hp - ? WHERE id = ?", rDmg, pid);
                 }
             }
@@ -235,7 +242,7 @@ public class GameController {
 
         // --- LOGIQUE XP EXPONENTIELLE ---
         int xp = ((Number) p.get("xp")).intValue();
-        int lvl = ((Number) p.get("level")).intValue();
+        int lvl = ((Number) p.get(LEVEL_KEY)).intValue();
         int nextLevelXp = (int) (100 * Math.pow(1.4, lvl - 1)); // Seuil exponentiel
 
         if (xp >= nextLevelXp) {
@@ -260,11 +267,11 @@ public class GameController {
         pData.put("name", p.get("name"));
         pData.put("hp", p.get("hp"));
         pData.put("maxHp", p.get("max_hp"));
-        pData.put("level", p.get("level"));
+        pData.put(LEVEL_KEY, p.get(LEVEL_KEY));
         pData.put("xp", p.get("xp"));
-        pData.put("class", p.get("class"));
+        pData.put(CLASS_KEY, p.get(CLASS_KEY));
         pData.put("nextLevelXp", nextLevelXp); // Envoyé au front pour la barre
-        pData.put("autoAttackLevel", p.get("auto_lvl"));
+        pData.put("autoAttackLevel", p.get(AUTO_LEVEL_KEY));
         pData.put("mode", mode);
 
         String rawInv = (String) p.get("inv");
@@ -277,7 +284,7 @@ public class GameController {
         eData.put("hp", e.get("hp"));
         eData.put("maxHp", e.get("max_hp"));
         eData.put("sprite", e.get("sprite"));
-        eData.put("level", e.get("level"));
+        eData.put(LEVEL_KEY, e.get(LEVEL_KEY));
 
         res.put("player", pData);
         res.put("enemy", eData);
